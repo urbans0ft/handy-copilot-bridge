@@ -1,0 +1,44 @@
+name: Release
+
+# Pushing a tag such as v1.2.0 or v1.2.0-rc.1 builds both portable ZIPs from
+# that commit and publishes them as a GitHub release. The tag is the only
+# source of the version: package.json is stamped on the runner and never
+# committed back.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # This exact Node.js ships inside the full ZIP.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.15.1
+
+      - name: Take the version from the tag
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          # Semantic version without build metadata, which npm would drop.
+          $semver = '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?$'
+          if ($version -notmatch $semver) { throw "Tag $env:GITHUB_REF_NAME is not v<semantic version>." }
+          npm version $version --no-git-tag-version --allow-same-version
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run package
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $prerelease = if ($env:GITHUB_REF_NAME.Contains('-')) { '--prerelease' }
+          gh release create $env:GITHUB_REF_NAME (Get-ChildItem release\*.zip).FullName --verify-tag --generate-notes $prerelease
