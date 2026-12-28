@@ -13,7 +13,16 @@ Handy ──HTTP──▶ bridge (127.0.0.1:8081) ──Copilot SDK──▶ one
 
 ## Quick Start
 
-1. Check the [prerequisites](#prerequisites). If you have the portable ZIP, extract it to a writable folder.
+Look under **Assets** on the [GitHub Releases page](https://github.com/urbans0ft/handy-copilot-bridge/releases) for one of the portable ZIPs:
+
+| File | Choose it if |
+|---|---|
+| `handy-copilot-bridge-<version>-win-x64.zip` | You want everything included. Nothing else to install. |
+| `handy-copilot-bridge-<version>-win-x64-without-node.zip` | You already have Node.js 22.18 or later (x64) and want a smaller download. |
+
+If no portable asset is listed, [build the ZIPs locally](#building-the-portable-zips). GitHub's **Code > Download ZIP** and **Source code (zip)** downloads contain source files only, not the ready-to-run bridge.
+
+1. Check the [prerequisites](#prerequisites). If you have a portable ZIP, extract it completely to a writable folder before you start anything in it.
 2. Run [`start.cmd`](./start.cmd). On first run it creates a local `.env` with a generated `BRIDGE_API_KEY`. If running from source, it also installs dependencies and builds the bridge.
 3. If prompted, [sign in to GitHub](#copilot-authentication). Once you see `Ready`, enter these settings in Handy:
 
@@ -32,7 +41,7 @@ Handy inserts the transcript into your existing prompt; the bridge passes that m
 ## Prerequisites
 
 - Windows x64
-- Node.js 22.18 or later (source only; the portable ZIP includes it)
+- Node.js 22.18 or later, x64 (not needed for the portable ZIP that includes it)
 - A GitHub Copilot subscription
 - Handy 0.10.3
 
@@ -70,7 +79,7 @@ Settings are read from `.env` next to `start.cmd`. Environment variables take pr
 
 Invalid settings stop the bridge at startup with a message for each problem.
 
-To replace the API key, run `npm run generate-key`, put the value into `.env`, restart the bridge and update the key in Handy.
+To replace the API key, open a terminal in the bridge folder and run `.\start.cmd generate-key`. Set `BRIDGE_API_KEY` in `.env` to the new value, restart the bridge, and update the key in Handy.
 
 ## Starting and stopping
 
@@ -96,13 +105,13 @@ Other ways to run it:
 | `npm run build` | Compile to `dist`. Needed after changing the source. |
 | `npm test` | Unit and integration tests against a fake SDK. No Copilot usage. |
 | `npm run test:live` | Tests against real Copilot. Uses about 16 short requests of your quota. Set `COPILOT_CLI_PATH` in the environment to test with a specific CLI. |
-| `npm run package` | Build the [portable ZIP](#building-the-portable-zip) in `release`. |
+| `npm run package` | Build both [portable ZIPs](#building-the-portable-zips) in `release`. |
 
-### Building the portable ZIP
+### Building the portable ZIPs
 
-`npm run package` creates `release\handy-copilot-bridge-<version>-win-x64.zip`. It contains the built bridge, its dependencies including the Copilot runtime, and the Node.js that ran the build, so the unzipped folder starts with `start.cmd` on a machine that has neither Node.js nor npm. Settings live in `.env` inside that folder.
+`npm run package` creates both ZIPs in `release`. They contain the built bridge and its dependencies, including the Copilot runtime, and start with `start.cmd`; npm is not needed. `handy-copilot-bridge-<version>-win-x64.zip` also contains the Node.js that ran the build. The `-without-node` ZIP is otherwise identical and uses the Node.js on `PATH`. Settings live in `.env` inside the unzipped folder.
 
-Build it on Windows x64 with a Node.js that has its `LICENSE` file next to `node.exe`, as in the official ZIP download.
+Build them on Windows x64 with a Node.js that has its `LICENSE` file next to `node.exe`, as in the official ZIP download.
 
 ### Starting at Windows login (optional)
 
@@ -192,4 +201,4 @@ Project layout: `src/index.ts` (startup and shutdown), `src/config.ts` (settings
 
 The bridge is released under the [MIT License](./LICENSE).
 
-The portable ZIP also contains Node.js (`LICENSE-node.txt`) and, under `node_modules`, the Copilot SDK with its runtime and their dependencies. Each of those stays under its own license.
+The portable ZIPs also contain, under `node_modules`, the Copilot SDK with its runtime and their dependencies. The full ZIP adds Node.js (`LICENSE-node.txt`). Each of those stays under its own license.

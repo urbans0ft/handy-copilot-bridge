@@ -1,6 +1,7 @@
-// Assembles the portable Windows ZIP: the built bridge, its production
-// dependencies (which include the Copilot runtime) and the Node.js running
-// this script. Run it through `npm run package`, which builds first.
+// Assembles the two portable Windows ZIPs: the built bridge with its production
+// dependencies (which include the Copilot runtime), once without Node.js and
+// once with the Node.js running this script. Run it through `npm run package`,
+// which builds first.
 import { execFileSync, execSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -17,7 +18,7 @@ function fail(message: string): never {
 }
 
 if (process.platform !== "win32" || process.arch !== "x64") {
-  fail(`The portable ZIP must be built on Windows x64, not on ${process.platform}-${process.arch}.`);
+  fail(`The portable ZIPs must be built on Windows x64, not on ${process.platform}-${process.arch}.`);
 }
 if (!existsSync(join(projectRoot, "dist", "index.js"))) {
   fail("dist\\index.js is missing. Use `npm run package`, which builds first.");
@@ -30,10 +31,18 @@ if (!existsSync(nodeLicense)) {
 const { version } = JSON.parse(readFileSync(join(projectRoot, "package.json"), "utf8")) as { version: string };
 const name = `handy-copilot-bridge-${version}-win-x64`;
 const stageDir = join(releaseDir, name);
-const zipPath = join(releaseDir, `${name}.zip`);
+
+function compress(zipName: string): void {
+  console.log(`Compressing ${zipName}...`);
+  const zipPath = join(releaseDir, zipName);
+  rmSync(zipPath, { force: true });
+  // The tar that ships with Windows writes ZIP files; a tar from Git on PATH would not.
+  const tar = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
+  execFileSync(tar, ["-a", "-c", "-f", zipPath, "-C", releaseDir, name], { stdio: "inherit" });
+  console.log(`Created ${zipPath} (${Math.round(statSync(zipPath).size / 1024 / 1024)} MB)`);
+}
 
 rmSync(stageDir, { recursive: true, force: true });
-rmSync(zipPath, { force: true });
 mkdirSync(stageDir, { recursive: true });
 
 for (const file of PROJECT_FILES) {
@@ -43,14 +52,9 @@ for (const file of PROJECT_FILES) {
 console.log("Installing production dependencies...");
 execSync("npm ci --omit=dev --no-audit --no-fund", { cwd: stageDir, stdio: "inherit" });
 rmSync(join(stageDir, "package-lock.json"));
+compress(`${name}-without-node.zip`);
 
 console.log(`Bundling Node.js ${process.version}...`);
 cpSync(process.execPath, join(stageDir, "node.exe"));
 cpSync(nodeLicense, join(stageDir, "LICENSE-node.txt"));
-
-console.log("Compressing...");
-// The tar that ships with Windows writes ZIP files; a tar from Git on PATH would not.
-const tar = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
-execFileSync(tar, ["-a", "-c", "-f", zipPath, "-C", releaseDir, name], { stdio: "inherit" });
-
-console.log(`Created ${zipPath} (${Math.round(statSync(zipPath).size / 1024 / 1024)} MB)`);
+compress(`${name}.zip`);

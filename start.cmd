@@ -2,16 +2,23 @@
 rem Starts the Handy-Copilot bridge. Works from any directory: paths are
 rem resolved relative to this file. On first use it installs dependencies,
 rem builds the project and creates .env with a generated API key.
-rem The portable ZIP ships node.exe, dependencies and build next to this file.
-rem cmd looks in the current directory before PATH, so that node.exe is used
-rem and nothing has to be installed.
+rem The portable ZIPs ship dependencies and build next to this file, and the
+rem full one also node.exe. cmd looks in the current directory before PATH, so
+rem that node.exe is used if present and an installed Node.js otherwise.
 setlocal
 title Handy-Copilot Bridge
 cd /d "%~dp0"
 
 where node >nul 2>nul
 if errorlevel 1 (
-  echo [ERROR] Node.js was not found on PATH. Install Node.js 22.18 or later.
+  echo [ERROR] Node.js was not found on PATH. Install Node.js 22.18 or later from https://nodejs.org
+  goto :failed
+)
+node -e "var v = process.versions.node.split('.'); process.exit(v[0] > 22 || (v[0] == 22 && v[1] >= 18) ? 0 : 1)"
+if errorlevel 1 (
+  echo [ERROR] The installed Node.js is too old. Install Node.js 22.18 or later from https://nodejs.org
+  echo Installed version:
+  node --version
   goto :failed
 )
 
