@@ -184,3 +184,9 @@ If you already use Handy's custom provider, for example with a local llama.cpp s
 - **Single instance.** The bridge binds its port before it starts the runtime, so the port is the lock.
 
 Project layout: `src/index.ts` (startup and shutdown), `src/config.ts` (settings), `src/server.ts` (HTTP), `src/copilot.ts` (runtime and sessions), `src/openai.ts` (request and response formats), `src/logger.ts`.
+
+## License
+
+The bridge is released under the [MIT License](./LICENSE).
+
+The portable ZIP also contains Node.js (`LICENSE-node.txt`) and, under `node_modules`, the Copilot SDK with its runtime and their dependencies. Each of those stays under its own license.

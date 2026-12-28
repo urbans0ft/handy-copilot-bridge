@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Localhost OpenAI-compatible HTTP bridge that forwards Handy post-processing requests to GitHub Copilot through the Copilot SDK.",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "main": "dist/index.js",
   "engines": {
