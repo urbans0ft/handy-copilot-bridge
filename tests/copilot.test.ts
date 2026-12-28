@@ -250,12 +250,69 @@ test("stays unavailable until Copilot is authenticated, then connects by itself"
   assert.equal(service.state, "unauthenticated");
   const error = await failure(service.complete(request(), never));
   assert.deepEqual([error.status, error.code], [503, "copilot_unauthenticated"]);
-  assert.ok(lines.some((line) => line.includes("[ERROR]") && line.includes("copilot login")));
+  assert.ok(lines.some((line) => line.includes("[ERROR]") && line.includes("Copilot is not authenticated")));
   assert.ok(sdk.clients.every((client) => client.forceStopped), "failed runtimes must not be left running");
 
   sdk.authenticated = true;
   await waitFor(() => service.state === "ready", "connection after login");
   assert.equal(service.restartCount, 0);
+});
+
+test("signs in once and checks the saved login from a fresh runtime", async (t) => {
+  const sdk = new FakeSdk();
+  sdk.authenticated = false;
+  let attempts = 0;
+  const clientFactory = () => Object.assign(sdk.factory(), {
+    signIn: async () => {
+      attempts += 1;
+      sdk.authenticated = true;
+    },
+  });
+  const { service } = await startService(t, sdk, { clientFactory });
+  assert.equal(service.state, "ready");
+  assert.equal(attempts, 1);
+  assert.equal(sdk.clients.length, 2);
+  assert.ok(sdk.clients[0]?.stopped);
+});
+
+test("does not repeatedly start sign-in when approval does not produce a usable login", async (t) => {
+  const sdk = new FakeSdk();
+  sdk.authenticated = false;
+  let attempts = 0;
+  const { service, lines } = await startService(t, sdk, {
+    clientFactory: () => Object.assign(sdk.factory(), {
+      signIn: async () => { attempts += 1; },
+    }),
+  });
+  await waitFor(() => sdk.clients.length >= 3, "retry after sign-in");
+  assert.deepEqual([(await failure(service.listModels())).status, attempts], [503, 1]);
+  assert.ok(lines.some((line) => line.includes("did not activate the saved login")));
+});
+
+test("cancels a pending GitHub sign-in when stopped", async () => {
+  const sdk = new FakeSdk();
+  sdk.authenticated = false;
+  let signal: AbortSignal | undefined;
+  const { service } = createService(sdk, {
+    clientFactory: () => Object.assign(sdk.factory(), {
+      signIn: async (abort: AbortSignal) => {
+        signal = abort;
+        await new Promise<void>((_resolve, reject) => {
+          abort.addEventListener("abort", () => reject(abort.reason), { once: true });
+        });
+      },
+    }),
+  });
+  const start = service.start();
+  try {
+    await waitFor(() => signal !== undefined, "pending sign-in");
+    assert.equal((await failure(service.listModels())).code, "copilot_unauthenticated");
+  } finally {
+    await service.stop();
+    await start;
+  }
+  assert.ok(signal?.aborted);
+  assert.ok(sdk.client.forceStopped);
 });
 
 test("keeps retrying when the runtime cannot start", async (t) => {

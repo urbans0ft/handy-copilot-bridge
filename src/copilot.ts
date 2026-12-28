@@ -58,6 +58,7 @@ export interface SdkClient {
   ping(): Promise<unknown>;
   getStatus(): Promise<{ version: string }>;
   getAuthStatus(): Promise<{ isAuthenticated: boolean; statusMessage?: string | undefined }>;
+  signIn?: (signal: AbortSignal) => Promise<void>;
   listModels(): Promise<readonly CatalogModel[]>;
   createSession(config: CreateSessionOptions): Promise<SdkSession>;
   deleteSession(sessionId: string): Promise<void>;
@@ -104,6 +105,8 @@ interface SessionErrorInfo {
 }
 
 class NotAuthenticatedError extends Error {}
+
+const SIGN_IN_HINT = "Complete GitHub sign-in in the bridge window, or restart the bridge in a terminal to try again.";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -153,7 +156,7 @@ function unavailable(state: CopilotState, cause?: unknown): BridgeError {
     return new BridgeError(
       503,
       "copilot_unauthenticated",
-      "Copilot is not authenticated. Run `copilot login` on the machine running the bridge.",
+      `Copilot is not authenticated. ${SIGN_IN_HINT}`,
       { headers, cause },
     );
   }
@@ -314,6 +317,7 @@ export function createSdkClient(options: {
   cliPath: string | undefined;
   workingDirectory: string;
   version: string;
+  showDeviceCode?: (url: string, code: string) => void;
 }): SdkClient {
   const client = new CopilotClient({
     mode: "coding-agent",
@@ -325,6 +329,7 @@ export function createSdkClient(options: {
     observability: { logLevel: "error" },
     clientInfo: { applicationName: "handy-copilot-bridge", applicationVersion: options.version },
   });
+  const showDeviceCode = options.showDeviceCode;
   return {
     start: () => client.start(),
     stop: () => client.stop(),
@@ -332,6 +337,9 @@ export function createSdkClient(options: {
     ping: () => client.ping(),
     getStatus: () => client.getStatus(),
     getAuthStatus: () => client.getAuthStatus(),
+    ...(showDeviceCode === undefined
+      ? {}
+      : { signIn: (signal: AbortSignal) => signInToGitHub(client.rpc.account.authenticate, showDeviceCode, signal) }),
     // client.listModels() caches until disconnect, which would defeat refreshing.
     listModels: async () => (await client.rpc.models.list({})).models,
     createSession: async (config) => {
@@ -346,6 +354,34 @@ export function createSdkClient(options: {
     },
     deleteSession: (sessionId) => client.deleteSession(sessionId),
   };
+}
+
+async function signInToGitHub(
+  auth: CopilotClient["rpc"]["account"]["authenticate"],
+  showDeviceCode: (url: string, code: string) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  signal.throwIfAborted();
+  const flow = await raceAbort(
+    withTimeout(auth.begin({ kind: "gitHub", method: "device-code" }), START_TIMEOUT_MS, "GitHub sign-in setup"),
+    signal,
+  );
+  let step = await raceAbort(withTimeout(auth.advance(flow), START_TIMEOUT_MS, "GitHub device code"), signal);
+  if (step.kind === "device-code") {
+    showDeviceCode(step.verificationUri, step.userCode);
+    step = await raceAbort(withTimeout(auth.advance(flow), step.expiresIn * 1_000, "GitHub approval"), signal);
+  }
+  // If secure storage is unavailable, stopping the connection discards the pending flow.
+  switch (step.kind) {
+    case "completed":
+      return;
+    case "failed":
+      throw new NotAuthenticatedError(`GitHub sign-in failed (${step.reason}).`);
+    case "plaintext-consent-required":
+      throw new NotAuthenticatedError("GitHub sign-in requires a secure Windows credential store.");
+    default:
+      throw new NotAuthenticatedError("GitHub sign-in returned an unexpected step.");
+  }
 }
 
 /** Lists bridge session directories under the Copilot home; other sessions are never touched. */
@@ -368,6 +404,8 @@ export class CopilotService {
   private currentState: CopilotState = "stopped";
   private client: SdkClient | undefined;
   private connecting: Promise<void> | undefined;
+  private signingIn: AbortController | undefined;
+  private attemptedSignIn = false;
   private retryTimer: NodeJS.Timeout | undefined;
   private heartbeatTimer: NodeJS.Timeout | undefined;
   private stopping = false;
@@ -404,6 +442,7 @@ export class CopilotService {
 
   async stop(): Promise<void> {
     this.stopping = true;
+    this.signingIn?.abort();
     clearTimeout(this.retryTimer);
     this.stopHeartbeat();
     await this.connecting;
@@ -533,7 +572,32 @@ export class CopilotService {
     try {
       client = this.options.clientFactory();
       await withTimeout(client.start(), START_TIMEOUT_MS, "Copilot runtime startup");
-      const auth = await withTimeout(client.getAuthStatus(), START_TIMEOUT_MS, "Copilot authentication check");
+      let auth = await withTimeout(client.getAuthStatus(), START_TIMEOUT_MS, "Copilot authentication check");
+      if (!auth.isAuthenticated && !this.stopping && !this.attemptedSignIn && client.signIn !== undefined) {
+        this.currentState = "unauthenticated";
+        this.attemptedSignIn = true;
+        const signingIn = new AbortController();
+        this.signingIn = signingIn;
+        this.logger.info("Starting GitHub sign-in");
+        try {
+          await client.signIn(signingIn.signal);
+        } catch (error) {
+          // Do not log SDK errors from the authorization flow, which may contain sign-in details.
+          if (error instanceof NotAuthenticatedError) throw error;
+          throw new NotAuthenticatedError("GitHub sign-in did not finish. Close and restart the bridge to try again.");
+        } finally {
+          this.signingIn = undefined;
+        }
+        // Check the saved login from a fresh connection, not just the flow's result.
+        await withTimeout(client.stop(), STOP_TIMEOUT_MS, "Copilot sign-in runtime shutdown");
+        if (this.stopping) return;
+        client = this.options.clientFactory();
+        await withTimeout(client.start(), START_TIMEOUT_MS, "Copilot runtime startup after sign-in");
+        auth = await withTimeout(client.getAuthStatus(), START_TIMEOUT_MS, "Copilot authentication check");
+        if (!auth.isAuthenticated) {
+          throw new NotAuthenticatedError("GitHub approval completed, but the SDK did not activate the saved login.");
+        }
+      }
       if (!auth.isAuthenticated) throw new NotAuthenticatedError(auth.statusMessage ?? "not authenticated");
       const status = await withTimeout(client.getStatus(), START_TIMEOUT_MS, "Copilot status check");
       if (this.stopping) {
@@ -564,7 +628,7 @@ export class CopilotService {
       const report = this.failedAttempts === 1 ? this.logger.error : this.logger.warn;
       report(
         unauthenticated
-          ? "Copilot is not authenticated. Run `copilot login`, then wait for the bridge to reconnect"
+          ? `Copilot is not authenticated. ${SIGN_IN_HINT}`
           : "Copilot runtime failed to start",
         { reason: describe(error), attempt: this.failedAttempts, retryIn: `${delay}ms` },
       );

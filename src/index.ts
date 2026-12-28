@@ -66,7 +66,19 @@ async function run(): Promise<void> {
 
   const copilot = new CopilotService({
     logger,
-    clientFactory: () => createSdkClient({ cliPath: config.copilotCliPath, workingDirectory, version }),
+    clientFactory: () => createSdkClient({
+      cliPath: config.copilotCliPath,
+      workingDirectory,
+      version,
+      ...(process.stdin.isTTY && process.stdout.isTTY && config.copilotCliPath === undefined
+        ? {
+          showDeviceCode: (url: string, code: string) => {
+            console.log(`\nSign in to GitHub: open ${url} and enter the one-time code ${code}.`);
+            console.log("Leave this window open while you approve access, or press Ctrl+C to cancel.\n");
+          },
+        }
+        : {}),
+    }),
     workingDirectory,
     requestTimeoutMs: config.requestTimeoutMs,
     modelCacheTtlMs: config.modelCacheTtlMs,

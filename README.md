@@ -13,9 +13,9 @@ Handy ──HTTP──▶ bridge (127.0.0.1:8081) ──Copilot SDK──▶ one
 
 ## Quick Start
 
-1. Check the [prerequisites](#prerequisites) and [sign into Copilot](#copilot-authentication) if you haven't already.
-2. Run [`start.cmd`](./start.cmd). On first run it installs dependencies, builds the bridge, and creates a local `.env` with a generated `BRIDGE_API_KEY`.
-3. Wait for `Ready` in the bridge window. In Handy's post-processing settings, enter:
+1. Check the [prerequisites](#prerequisites). If you have the portable ZIP, extract it to a writable folder.
+2. Run [`start.cmd`](./start.cmd). On first run it creates a local `.env` with a generated `BRIDGE_API_KEY`. If running from source, it also installs dependencies and builds the bridge.
+3. If prompted, [sign in to GitHub](#copilot-authentication). Once you see `Ready`, enter these settings in Handy:
 
    | Setting | Value |
    |---|---|
@@ -32,7 +32,7 @@ Handy inserts the transcript into your existing prompt; the bridge passes that m
 ## Prerequisites
 
 - Windows x64
-- Node.js 22.18 or later (developed with 26.15.1)
+- Node.js 22.18 or later (source only; the portable ZIP includes it)
 - A GitHub Copilot subscription
 - Handy 0.10.3
 
@@ -48,13 +48,9 @@ Then run `npm start`.
 
 ## Copilot authentication
 
-The bridge uses the login of the Copilot CLI. If you have not signed in yet, run `copilot login`. Without an installed CLI, npm can run it once for you:
+The bundled Copilot runtime reuses an existing login. If there isn't one, starting the bridge in a terminal shows a GitHub device sign-in link and a one-time code. Open the link in your browser, enter the code, and approve access. Leave the bridge window open while you sign in. The bridge checks that the saved login works before it reports `Ready`; it does not accept or store GitHub tokens itself, and it does not allow plaintext credential storage during this flow.
 
-```bat
-npx @github/copilot login
-```
-
-The bridge has no GitHub token setting. If Copilot is not signed in, the bridge keeps running, answers requests with `503`, logs what to do, and connects by itself once you have signed in.
+If sign-in did not finish, restart the bridge to try again. A non-interactive launch does not initiate sign-in. If you configured `COPILOT_CLI_PATH` to use an installed CLI instead, sign in with that CLI. Until Copilot is authenticated the bridge returns `503` and periodically checks again.
 
 ## Configuration
 
@@ -153,7 +149,7 @@ The bridge never retries a failed request and never falls back to another model.
 | Symptom | What to check |
 |---|---|
 | Handy's model list stays empty | Is the bridge running? Is the base URL `http://127.0.0.1:8081/v1`, including `/v1`? Does the API key match `.env`? A `401` line in the bridge window means the key is wrong. |
-| `Copilot is not authenticated` | [Sign in](#copilot-authentication). The bridge reconnects by itself within 30 seconds. |
+| `Copilot is not authenticated` | Follow the [sign-in instructions](#copilot-authentication). If a sign-in attempt expired or failed, restart the bridge. |
 | `Copilot runtime failed to start` | Check `COPILOT_CLI_PATH`. Remove the setting to use the runtime bundled with the SDK. |
 | `Port 8081 ... is in use by another application` | Stop that application or change `PORT` and the base URL in Handy. |
 | `handy-copilot-bridge is already running` | Another bridge window is open. Use that one. |
