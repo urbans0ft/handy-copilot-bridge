@@ -1,0 +1,15 @@
+# Builds both portable ZIPs on the Windows x64 shell runner. The Node.js
+# installed on that runner is the one that ships inside the full ZIP.
+package:
+  tags:
+    - windows-x64
+  script:
+    - node --version
+    - npm ci
+    - npm run typecheck
+    - npm test
+    - npm run package
+  artifacts:
+    paths:
+      - release/*.zip
+    expire_in: 1 week
