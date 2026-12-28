@@ -23,14 +23,7 @@ jobs:
         with:
           node-version: 26.15.1
 
-      - name: Take the version from the tag
-        run: |
-          $version = $env:GITHUB_REF_NAME.Substring(1)
-          # Semantic version without build metadata, which npm would drop.
-          $semver = '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?$'
-          if ($version -notmatch $semver) { throw "Tag $env:GITHUB_REF_NAME is not v<semantic version>." }
-          npm version $version --no-git-tag-version --allow-same-version
-
+      - run: node scripts/stamp-version.ts $env:GITHUB_REF_NAME
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
