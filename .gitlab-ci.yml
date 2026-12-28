@@ -1,15 +1,36 @@
-# Builds both portable ZIPs on the Windows x64 shell runner. The Node.js
-# installed on that runner is the one that ships inside the full ZIP.
-package:
+# Runs on the Windows x64 shell runner. The Node.js installed on that runner is
+# the one that ships inside the full ZIP.
+default:
   tags:
     - windows-x64
-  script:
+
+# Every branch push only verifies that the ZIPs can be built; nothing is stored.
+build:
+  rules:
+    - if: $CI_COMMIT_BRANCH
+  script: &build
     - node --version
     - npm ci
     - npm run typecheck
     - npm test
     - npm run package
-  artifacts:
-    paths:
-      - release/*.zip
-    expire_in: 1 week
+
+# A tag such as v1.2.0 or v1.2.0-rc.1 also publishes the ZIPs: they are uploaded
+# to the package registry and linked from a GitLab release.
+release:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
+  script:
+    - node scripts/stamp-version.ts $env:CI_COMMIT_TAG
+    - *build
+    - |
+      $ProgressPreference = 'SilentlyContinue'
+      $project = "$env:CI_API_V4_URL/projects/$env:CI_PROJECT_ID"
+      $headers = @{ 'JOB-TOKEN' = $env:CI_JOB_TOKEN }
+      $links = @(foreach ($zip in Get-ChildItem release\*.zip) {
+        $url = "$project/packages/generic/$env:CI_PROJECT_NAME/$($env:CI_COMMIT_TAG.Substring(1))/$($zip.Name)"
+        Invoke-RestMethod -Method Put -Uri $url -Headers $headers -InFile $zip.FullName | Out-Null
+        @{ name = $zip.Name; url = $url; link_type = 'package' }
+      })
+      $release = @{ tag_name = $env:CI_COMMIT_TAG; description = $env:CI_COMMIT_TAG_MESSAGE; assets = @{ links = $links } }
+      Invoke-RestMethod -Method Post -Uri "$project/releases" -Headers $headers -ContentType 'application/json' -Body ($release | ConvertTo-Json -Depth 4) | Out-Null

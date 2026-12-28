@@ -115,12 +115,14 @@ Build them on Windows x64 with a Node.js that has its `LICENSE` file next to `no
 
 ### Releasing
 
-Pushing a tag of the form `v<semantic version>` makes GitHub Actions build both ZIPs from that commit and publish them as a GitHub release. The version comes from the tag alone; `package.json` does not need to be edited. A tag with a prerelease part, such as `v1.2.0-rc.1`, is published as a prerelease.
+Pushing a tag of the form `v<semantic version>` makes GitHub Actions or GitLab CI, depending on where you push it, build both ZIPs from that commit and publish them as a release. The version comes from the tag alone; `package.json` does not need to be edited. On GitHub, a tag with a prerelease part, such as `v1.2.0-rc.1`, is published as a prerelease.
 
 ```bat
 git tag -a v1.2.0 -m "Release v1.2.0"
 git push origin v1.2.0
 ```
+
+GitLab needs a Windows x64 runner with the shell executor, PowerShell 7, Git, Node.js and the tag `windows-x64`. It also builds every branch push, without storing the result.
 
 ### Starting at Windows login (optional)
 
