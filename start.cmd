@@ -2,6 +2,9 @@
 rem Starts the Handy-Copilot bridge. Works from any directory: paths are
 rem resolved relative to this file. On first use it installs dependencies,
 rem builds the project and creates .env with a generated API key.
+rem The portable ZIP ships node.exe, dependencies and build next to this file.
+rem cmd looks in the current directory before PATH, so that node.exe is used
+rem and nothing has to be installed.
 setlocal
 title Handy-Copilot Bridge
 cd /d "%~dp0"

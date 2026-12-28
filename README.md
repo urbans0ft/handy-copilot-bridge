@@ -100,6 +100,13 @@ Other ways to run it:
 | `npm run build` | Compile to `dist`. Needed after changing the source. |
 | `npm test` | Unit and integration tests against a fake SDK. No Copilot usage. |
 | `npm run test:live` | Tests against real Copilot. Uses about 16 short requests of your quota. Set `COPILOT_CLI_PATH` in the environment to test with a specific CLI. |
+| `npm run package` | Build the [portable ZIP](#building-the-portable-zip) in `release`. |
+
+### Building the portable ZIP
+
+`npm run package` creates `release\handy-copilot-bridge-<version>-win-x64.zip`. It contains the built bridge, its dependencies including the Copilot runtime, and the Node.js that ran the build, so the unzipped folder starts with `start.cmd` on a machine that has neither Node.js nor npm. Settings live in `.env` inside that folder.
+
+Build it on Windows x64 with a Node.js that has its `LICENSE` file next to `node.exe`, as in the official ZIP download.
 
 ### Starting at Windows login (optional)
 
